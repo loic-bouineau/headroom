@@ -1,0 +1,8 @@
+flask
+flask-httpauth
+waitress
+psutil
+nvidia-ml-py
+python-dotenv
+watchdog
+requests

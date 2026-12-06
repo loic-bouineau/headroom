@@ -1,0 +1,2335 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>{{ app_name }}</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#07090d">
+    <link rel="manifest" href="/manifest.json">
+    <script>
+        // On iPhone (home-screen web app), iOS sometimes reports a height that is too short at launch
+        // or when coming back to the app: a white rectangle stayed at the bottom until a rotation. Measure the real
+        // height on every occasion; in full screen, use the screen height if iOS reports less.
+        (function () {
+            function fixAppHeight() {
+                var h = window.innerHeight;
+                var sw = screen.width, sh = screen.height;
+                if (window.navigator.standalone && sw && sh) {
+                    var portrait = window.innerHeight >= window.innerWidth;
+                    var fullW = portrait ? Math.min(sw, sh) : Math.max(sw, sh);
+                    var fullH = portrait ? Math.max(sw, sh) : Math.min(sw, sh);
+                    if (Math.abs(window.innerWidth - fullW) <= 2 && fullH > h) h = fullH;
+                }
+                if (h > 0) document.documentElement.style.setProperty("--app-h", h + "px");
+            }
+            function later() { fixAppHeight(); setTimeout(fixAppHeight, 250); setTimeout(fixAppHeight, 800); }
+            window.fixAppHeight = fixAppHeight;
+            fixAppHeight();
+            window.addEventListener("resize", fixAppHeight);
+            window.addEventListener("orientationchange", later);
+            window.addEventListener("pageshow", later);
+            window.addEventListener("load", later);
+            document.addEventListener("visibilitychange", function () { if (!document.hidden) later(); });
+            if (window.visualViewport) window.visualViewport.addEventListener("resize", fixAppHeight);
+        })();
+    </script>
+    <style>
+        :root {
+            --bg: #07090d;
+            --card: #11151d;
+            --card-elevated: #171c26;
+            --border: rgba(255, 255, 255, 0.08);
+            --text: #f1f5f9;
+            --muted: #8b95a5;
+            --blue: #00d4ff;
+            --green: #00ff88;
+            --amber: #ffb020;
+            --red: #ff3e4e;
+            --purple: #a855f7;
+            --radius: 12px;
+            --gap: 6px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+        /* Dark background under the page too (no more white rectangle on iPhone);
+           height measured by the <head> script (--app-h), 100dvh as a fallback */
+        html { background: var(--bg); }
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            height: var(--app-h, 100dvh);
+            max-height: var(--app-h, 100dvh);
+            overflow: hidden;
+        }
+
+        body {
+            background: radial-gradient(circle at top center, #111827 0%, var(--bg) 60%);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            padding: calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+            display: flex;
+            flex-direction: column;
+            gap: var(--gap);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* HEADER + NETWORK SPARKLINES */
+        .status-header {
+            position: relative;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 6px 10px;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 8px;
+            flex: 0 0 auto;
+            overflow: hidden;
+        }
+
+        .net-zone {
+            position: relative;
+            height: 32px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 7px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            padding: 2px 7px;
+        }
+        .net-zone canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.75; pointer-events: none; }
+        .net-meta { position: relative; z-index: 2; display: flex; flex-direction: column; line-height: 1.1; }
+        .net-zone.right .net-meta { align-items: flex-end; text-align: right; }
+        .net-tag { font-size: 8.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
+        .net-tag.down { color: var(--red); }
+        .net-tag.up { color: var(--blue); }
+        .net-speed { font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
+
+        .title-center { text-align: center; z-index: 2; padding: 0 4px; }
+        .title-row { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+        .title-center h1 {
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #fff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .lang-select {
+            width: auto !important;
+            min-width: 30px;
+            padding: 0 4px;
+            font-weight: 700;
+            text-align: center;
+            text-align-last: center;
+        }
+        .lang-select option { background: #111; color: #fff; }
+        .gear-btn {
+            appearance: none;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            font-size: 11px;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .gear-btn:hover, .gear-btn:active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+        .gear-btn.wake-active {
+            background: rgba(255, 176, 32, 0.18);
+            border-color: rgba(255, 176, 32, 0.55);
+            color: var(--amber);
+        }
+
+        .clocks {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 1px;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: var(--muted);
+            white-space: nowrap;
+        }
+        .clocks span b { color: var(--text); font-weight: 700; }
+
+        /* MAIN LAYOUT */
+        .main-container {
+            flex: 1 1 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: var(--gap);
+            overflow: hidden;
+        }
+
+        /* TOP 3 CARDS */
+        .top-grid {
+            display: grid;
+            grid-template-columns: minmax(76px, 0.6fr) 1fr 1fr;
+            gap: var(--gap);
+            flex: 0 0 auto;
+            align-items: stretch;
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 6px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+        .stat-sub { font-size: 9.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+        .status-card { padding: 5px 7px; align-items: center; justify-content: space-between; gap: 3px; text-align: center; }
+        #status_badge {
+            width: 100%;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 3px;
+            border-radius: 8px;
+            font-size: 11.5px;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            transition: all 0.25s ease;
+        }
+        .badge-idle { color: var(--green); background: rgba(0, 255, 136, 0.1); border: 1px solid rgba(0, 255, 136, 0.35); box-shadow: 0 0 12px rgba(0, 255, 136, 0.12); }
+        .badge-work { color: var(--red); background: rgba(255, 62, 78, 0.14); border: 1px solid rgba(255, 62, 78, 0.45); box-shadow: 0 0 16px rgba(255, 62, 78, 0.22); }
+
+        .metric-card { padding: 6px 10px; justify-content: space-between; gap: 5px; }
+        .metric-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .metric-label-wrap { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+        .stat-value { font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: #fff; }
+
+        .pot-h-bg {
+            position: relative;
+            width: 100%;
+            height: 12px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .pot-h-bg::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: linear-gradient(
+                90deg,
+                transparent calc(25% - 1px), rgba(255,255,255,0.14) 25%, transparent calc(25% + 1px),
+                transparent calc(50% - 1px), rgba(255,255,255,0.18) 50%, transparent calc(50% + 1px),
+                transparent calc(75% - 1px), rgba(255,255,255,0.14) 75%, transparent calc(75% + 1px)
+            );
+        }
+        .pot-h-fill { height: 100%; border-radius: 5px; }
+        /* The bar only slides for a real change (class set by setFill): at rest, small variations
+           are shown without animation, otherwise Chrome kept repainting the page (GPU load). */
+        .pot-h-fill.fill-smooth { transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+        .cpu-fill { background: linear-gradient(90deg, #0284c7, var(--blue)); box-shadow: 0 0 10px rgba(0, 212, 255, 0.45); }
+        .ram-fill { background: linear-gradient(90deg, #7c3aed, #e879f9); box-shadow: 0 0 10px rgba(232, 121, 249, 0.4); }
+
+        /* GPU LIST */
+        #gpu_list {
+            display: grid;
+            grid-template-columns: 1fr;
+            grid-auto-rows: minmax(0, 1fr);
+            gap: var(--gap);
+            flex: 1 1 0;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .gpu-card {
+            height: 100%;
+            min-height: 0;
+            padding: 7px 11px;
+            border-left: 4px solid var(--green);
+            justify-content: space-between;
+            gap: 4px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+        .gpu-card:active { background: var(--card-elevated); }
+        .gpu-card.accent-0 { border-left-color: var(--green); }
+        .gpu-card.accent-1 { border-left-color: var(--blue); }
+        .gpu-card.accent-2 { border-left-color: var(--purple); }
+        .gpu-card.accent-3 { border-left-color: var(--amber); }
+
+        .gpu-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: 0 0 auto; }
+        .gpu-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+        .gpu-id { font-size: 13.5px; font-weight: 800; color: #fff; white-space: nowrap; }
+        .gpu-model { font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .gpu-flags { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+        .gpu-flag {
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 999px;
+            background: rgba(0, 212, 255, 0.14);
+            color: var(--blue);
+            border: 1px solid rgba(0, 212, 255, 0.35);
+            white-space: nowrap;
+        }
+        .gpu-flag.warn {
+            background: rgba(255, 176, 32, 0.16);
+            color: var(--amber);
+            border-color: rgba(255, 176, 32, 0.45);
+        }
+
+        .gpu-temp { font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); flex-shrink: 0; white-space: nowrap; }
+        .temp-ok { color: var(--green); }
+        .temp-warm { color: var(--amber); background: rgba(255, 176, 32, 0.14); }
+        .temp-hot { color: var(--red); background: rgba(255, 62, 78, 0.18); animation: pulse-soft 1.4s infinite; }
+
+        .gpu-graph-row { display: flex; align-items: stretch; gap: 8px; flex: 1 1 0; min-height: 0; }
+        .row-lbl { width: 34px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--muted); flex-shrink: 0; display: flex; align-items: center; }
+        .sparkline-wrap {
+            flex: 1 1 0;
+            min-height: 0;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            border-radius: 7px;
+            overflow: hidden;
+            position: relative;
+        }
+        .sparkline-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+        .row-val { width: 42px; display: flex; align-items: center; justify-content: flex-end; font-size: 13px; font-weight: 800; flex-shrink: 0; }
+
+        .vram-row { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+        .h-bar-bg { flex: 1; height: 8px; background: rgba(255, 255, 255, 0.07); border-radius: 999px; overflow: hidden; }
+        .h-bar-fill { height: 100%; border-radius: 999px; }
+        .h-bar-fill.fill-smooth { transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1); }
+        .fill-0 { background: linear-gradient(90deg, #059669, var(--green)); }
+        .fill-1 { background: linear-gradient(90deg, #0284c7, var(--blue)); }
+        .fill-2 { background: linear-gradient(90deg, #7e22ce, var(--purple)); }
+        .fill-3 { background: linear-gradient(90deg, #d97706, var(--amber)); }
+        .fill-bb { background: linear-gradient(90deg, #d97706, var(--amber)); }
+        .fill-bb-active { background: linear-gradient(90deg, #059669, var(--green)); }
+        .fill-bb-err { background: linear-gradient(90deg, #dc2626, var(--red)); }
+        .fill-bb-indet {
+            width: 45% !important;
+            background: linear-gradient(90deg, transparent, var(--amber), var(--green), transparent);
+            animation: bb-shimmer 1.6s ease-in-out infinite;
+        }
+        @keyframes bb-shimmer {
+            0% { transform: translateX(-80%); }
+            100% { transform: translateX(220%); }
+        }
+        .vram-val { width: 72px; text-align: right; font-size: 10.5px; font-weight: 700; color: var(--text); flex-shrink: 0; }
+
+        /* SERVICES PIPELINE ROW (ComfyUI + LM Studio + Backburner + Blender) */
+        .ai-grid { display: grid; grid-template-columns: 1fr; gap: var(--gap); flex: 0 0 auto; }
+        .ai-card { padding: 5px 10px; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+        .ai-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+        .ai-title-row { display: flex; align-items: center; gap: 6px; }
+        .ai-name { font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+        .ai-pill { font-size: 8.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .ai-pill.off { color: var(--muted); background: rgba(255,255,255,0.06); }
+        .ai-pill.ready { color: var(--blue); background: rgba(0,212,255,0.12); border: 1px solid rgba(0,212,255,0.3); }
+        .ai-pill.busy { color: var(--green); background: rgba(0,255,136,0.14); border: 1px solid rgba(0,255,136,0.4); animation: pulse-soft 1.4s infinite; }
+        .ai-pill.paused { color: var(--amber); background: rgba(255,176,32,0.16); border: 1px solid rgba(255,176,32,0.45); }
+        .ai-pill.loaded { color: var(--purple); background: rgba(168,85,247,0.16); border: 1px solid rgba(168,85,247,0.4); }
+        .ai-pill.err { color: var(--red); background: rgba(255,62,78,0.18); border: 1px solid rgba(255,62,78,0.45); animation: pulse-soft 1.2s infinite; }
+
+        .ai-detail { font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ai-detail b { color: var(--text); }
+
+        .ai-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .btn-mini {
+            appearance: none;
+            border: 1px solid var(--border);
+            background: var(--card-elevated);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
+            white-space: nowrap;
+        }
+        .btn-mini:active { transform: scale(0.95); }
+        .btn-mini:disabled { opacity: 0.30; filter: grayscale(1); cursor: not-allowed; }
+        .btn-mini.danger { border-color: rgba(255,62,78,0.4); color: var(--red); background: rgba(255,62,78,0.1); }
+        .btn-mini.warn { border-color: rgba(255,176,32,0.4); color: var(--amber); background: rgba(255,176,32,0.1); }
+        .btn-mini.ok { border-color: rgba(0,255,136,0.4); color: var(--green); background: rgba(0,255,136,0.1); }
+        .btn-mini.purple { border-color: rgba(168,85,247,0.45); color: #d8b4fe; background: rgba(168,85,247,0.14); }
+        .btn-mini.blue { border-color: rgba(0,212,255,0.4); color: var(--blue); background: rgba(0,212,255,0.1); }
+
+        .bb-nodes-badge {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: var(--amber);
+            background: rgba(255, 176, 32, 0.12);
+            border: 1px solid rgba(255, 176, 32, 0.3);
+            padding: 2px 7px;
+            border-radius: 7px;
+            white-space: nowrap;
+        }
+
+        /* BACKBURNER EXPANDABLE GPU-LIKE CARD */
+        #card_backburner {
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.2s ease;
+        }
+        #card_backburner:hover { background: var(--card-elevated); }
+        #card_backburner.bb-expanded {
+            grid-column: 1 / -1;
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: flex-start;
+            gap: 6px;
+            padding: 7px 11px;
+            border-left: 4px solid var(--amber);
+            cursor: default;
+        }
+        #card_backburner.bb-expanded:hover { background: var(--card); }
+        #card_backburner.bb-expanded.bb-state-busy { border-left-color: var(--green); }
+        #card_backburner.bb-expanded.bb-state-err { border-left-color: var(--red); }
+        #card_backburner.bb-expanded.bb-state-off { border-left-color: var(--muted); }
+
+        .bb-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            width: 100%;
+        }
+        .bb-expanded-body {
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            width: 100%;
+        }
+        #card_backburner.bb-expanded .bb-expanded-body { display: flex; }
+
+        .bb-jobs-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            max-height: 150px;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+        .bb-job-row {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 6px 8px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-left: 3px solid var(--blue);
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+        .bb-job-row:hover { background: rgba(255, 255, 255, 0.05); }
+        .bb-job-row.bucket-active { border-left-color: var(--green); background: rgba(0, 255, 136, 0.05); }
+        .bb-job-row.bucket-error { border-left-color: var(--red); background: rgba(255, 62, 78, 0.08); }
+        .bb-job-row.bucket-suspended { border-left-color: var(--amber); opacity: 0.85; }
+
+        .bb-job-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .bb-job-title {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            flex: 1;
+        }
+        .bb-job-name {
+            font-size: 11.5px;
+            font-weight: 800;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .bb-job-tag {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--muted);
+            flex-shrink: 0;
+            text-transform: uppercase;
+        }
+        .bb-job-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 10px;
+            font-weight: 700;
+            color: var(--muted);
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .bb-job-meta b { color: var(--text); }
+        .bb-job-progress-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .bb-job-sub {
+            font-size: 9.5px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .bb-servers-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            align-items: center;
+        }
+        .bb-srv-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 9.5px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text);
+        }
+        .bb-srv-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+        .bb-srv-dot.busy { background: var(--amber); animation: pulse-soft 1.2s infinite; }
+        .bb-srv-dot.off { background: var(--red); }
+
+        /* BOTTOM SECTION */
+        .bottom-grid { display: grid; grid-template-columns: 1fr; gap: var(--gap); flex: 0 0 auto; }
+        .sftp-disk-card { gap: 5px; padding: 6px 10px; }
+
+        .sftp-pill {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 5px 9px;
+            border-radius: 8px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: var(--card-elevated);
+            border: 1px solid var(--border);
+            transition: all 0.25s ease;
+        }
+        .sftp-pill.active { background: rgba(0, 255, 136, 0.12); border-color: rgba(0, 255, 136, 0.4); color: var(--green); }
+        .sftp-left { display: flex; align-items: center; gap: 8px; }
+        .dot-wrap { position: relative; width: 9px; height: 9px; display: inline-flex; align-items: center; justify-content: center; }
+        .dot-core { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+        .sftp-pill.active .dot-core { background: var(--green); }
+        .dot-ping { display: none; position: absolute; width: 100%; height: 100%; border-radius: 50%; background: var(--green); animation: pulse-ring 1.5s cubic-bezier(0, 0, 0.2, 1) infinite; }
+        .sftp-pill.active .dot-ping { display: block; }
+
+        .ban-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: rgba(255, 62, 78, 0.2);
+            color: var(--red);
+            border: 1px solid rgba(255, 62, 78, 0.45);
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 1px 7px;
+            border-radius: 999px;
+        }
+
+        .disk-wrap { display: flex; flex-direction: column; gap: 4px; padding: 5px 9px; border-radius: 8px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.05); }
+        .disk-wrap.alert { border-color: rgba(255, 62, 78, 0.6); background: rgba(255, 62, 78, 0.12); animation: pulse-soft 1.2s infinite; }
+        .disk-meta { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 700; }
+        .disk-fill { background: linear-gradient(90deg, #0284c7, var(--blue)); }
+        .disk-wrap.alert .disk-fill { background: linear-gradient(90deg, #dc2626, var(--red)); }
+
+        /* TRANSFERS & POCKET DAILIES */
+        .transfers-card { gap: 4px; padding: 6px 10px; transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+        .transfers-card.burst { border-color: rgba(0, 255, 136, 0.5); box-shadow: 0 0 16px rgba(0, 255, 136, 0.14); }
+        .burst-badge {
+            display: none;
+            align-items: center;
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 6px;
+            border-radius: 999px;
+            color: var(--green);
+            background: rgba(0, 255, 136, 0.14);
+            border: 1px solid rgba(0, 255, 136, 0.4);
+            animation: pulse-soft 1.2s infinite;
+        }
+        .transfers-list { display: flex; flex-direction: column; gap: 3px; }
+        .transfer-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 4px 8px;
+            border-radius: 7px;
+            background: rgba(255, 255, 255, 0.03);
+            border-left: 3px solid var(--green);
+            font-size: 11px;
+        }
+        .transfer-item.render { border-left-color: var(--amber); background: rgba(255, 176, 32, 0.06); }
+        .transfer-thumb {
+            width: 48px;
+            height: 28px;
+            object-fit: cover;
+            border-radius: 5px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .transfer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        .transfer-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text); }
+        .transfer-media { font-size: 9.5px; font-weight: 600; color: var(--blue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .transfer-meta { font-size: 10px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+        .empty-transfers { font-size: 10.5px; color: var(--muted); text-align: center; padding: 4px 0; }
+        .qc-badge {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 999px;
+            margin-left: 5px;
+            text-transform: uppercase;
+        }
+        .qc-pass { color: var(--green); background: rgba(0, 255, 136, 0.12); border: 1px solid rgba(0, 255, 136, 0.35); }
+        .qc-fail { color: var(--red); background: rgba(255, 62, 78, 0.18); border: 1px solid rgba(255, 62, 78, 0.45); }
+        .dailies-preview-img { width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+        .dailies-tech-box { font-size: 11px; color: var(--muted); background: rgba(0, 0, 0, 0.3); padding: 8px 10px; border-radius: 8px; line-height: 1.5; word-break: break-word; }
+
+        /* MODALS */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 100;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-box {
+            width: 100%;
+            max-width: 360px;
+            max-height: 88dvh;
+            overflow-y: auto;
+            background: var(--card);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .modal-title { font-size: 14px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .modal-close {
+            appearance: none;
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            font-size: 18px;
+            cursor: pointer;
+            line-height: 1;
+            padding: 2px 6px;
+        }
+        .toggle-list { display: flex; flex-direction: column; gap: 8px; }
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 9px 11px;
+            background: var(--card-elevated);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .toggle-info { display: flex; flex-direction: column; gap: 1px; }
+        .toggle-name { font-size: 12.5px; font-weight: 700; color: var(--text); }
+        .toggle-desc { font-size: 10px; color: var(--muted); }
+        .switch {
+            position: relative;
+            width: 40px;
+            height: 22px;
+            flex-shrink: 0;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 999px;
+            transition: background 0.2s ease;
+        }
+        .slider::before {
+            content: "";
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            left: 3px;
+            top: 3px;
+            background: #fff;
+            border-radius: 50%;
+            transition: transform 0.2s ease;
+        }
+        .switch input:checked + .slider { background: var(--green); }
+        .switch input:checked + .slider::before { transform: translateX(18px); }
+
+        .btn-save {
+            appearance: none;
+            border: none;
+            background: linear-gradient(90deg, #0284c7, var(--blue));
+            color: #04111a;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 800;
+            padding: 10px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        /* Support link, discreet, under "Save" */
+        .support-link { display: block; text-align: center; margin-top: 10px; font-size: 11.5px; font-weight: 600;
+                        color: var(--muted); text-decoration: none; }
+        .support-link:hover, .support-link:active { color: #f472b6; }
+
+        /* LARGE SCREEN (desktop): the inspector details inside the GPU card, the graph takes the rest.
+           The phone layout does not change. Bigger texts: Chrome zoom (Ctrl +), remembered for the page. */
+        .gpu-details { display: none; }
+        @media (min-width: 1100px) and (min-height: 700px) {
+            .gpu-card { justify-content: flex-start; }
+            .gpu-graph-row { flex: 1 1 auto; min-height: 110px; }
+            .gpu-details { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; overflow: hidden; margin-top: 4px; }
+            .gd-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+            .gd-tile { background: rgba(255,255,255,0.035); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px;
+                       display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+            .gd-k { font-size: 9.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .gd-v { font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .gd-procs { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; }
+            .gd-proc { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(60px, 1fr) 64px; align-items: center; gap: 8px;
+                       font-size: 11.5px; padding: 4px 2px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+            .gd-pname { font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .gd-ptype { font-size: 9.5px; font-weight: 700; color: var(--muted); padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.06); }
+            .gd-pbar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+            .gd-pbar > div { height: 100%; border-radius: 999px; background: rgba(255,255,255,0.45); }
+            .gpu-card.accent-0 .gd-pbar > div { background: var(--green); }
+            .gpu-card.accent-1 .gd-pbar > div { background: var(--blue); }
+            .gpu-card.accent-2 .gd-pbar > div { background: var(--purple); }
+            .gpu-card.accent-3 .gd-pbar > div { background: var(--amber); }
+            .gd-pmem { text-align: right; font-weight: 800; color: #fff; }
+            .gd-none { font-size: 11px; color: var(--muted); }
+        }
+        /* NVIDIA & BACKBURNER INSPECTOR MODALS */
+        .nv-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 7px;
+        }
+        .nv-tile {
+            background: var(--card-elevated);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .nv-k { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+        .nv-v { font-size: 13px; font-weight: 800; color: #fff; }
+        .nv-throttle {
+            background: rgba(255, 176, 32, 0.14);
+            border: 1px solid rgba(255, 176, 32, 0.45);
+            color: var(--amber);
+            font-size: 11px;
+            font-weight: 700;
+            padding: 7px 10px;
+            border-radius: 9px;
+        }
+        .nv-proc-title {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+        .nv-proc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            max-height: 185px;
+            overflow-y: auto;
+        }
+        .nv-proc-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 9px;
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            font-size: 11px;
+        }
+        .nv-proc-name { font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .nv-proc-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 10px; font-weight: 700; color: var(--blue); }
+        .nv-type-tag {
+            font-size: 8.5px;
+            font-weight: 800;
+            padding: 1px 5px;
+            border-radius: 999px;
+            background: rgba(168, 85, 247, 0.16);
+            color: #d8b4fe;
+            border: 1px solid rgba(168, 85, 247, 0.35);
+        }
+
+        /* FOOTER & TOAST */
+        .footer {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            font-size: 9.5px;
+            font-weight: 600;
+            color: var(--muted);
+            flex: 0 0 auto;
+            line-height: 1;
+            cursor: pointer;
+            user-select: none;
+        }
+        .footer:active { color: #fff; }
+        .conn-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+        .conn-dot.offline { background: var(--red); }
+
+        #toast {
+            position: fixed;
+            bottom: calc(20px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: #1e293b;
+            color: #fff;
+            border: 1px solid rgba(255,255,255,0.15);
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            z-index: 120;
+            white-space: nowrap;
+        }
+        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        @keyframes pulse-ring { 0% { transform: scale(1); opacity: 0.8; } 80%, 100% { transform: scale(2.8); opacity: 0; } }
+        @keyframes pulse-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+        /* RESPONSIVE LANDSCAPE & DESKTOP */
+        @media (min-width: 700px), (orientation: landscape) {
+            #gpu_list { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+            .ai-grid.multi-cols { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+            .bottom-grid.two-cols { grid-template-columns: 1fr 1.6fr; }
+        }
+
+        @media (orientation: landscape) and (max-height: 480px) {
+            :root { --gap: 4px; }
+            body { padding: 4px calc(8px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+            .status-header { padding: 4px 8px; }
+            .net-zone { height: 28px; }
+            .net-speed { font-size: 11px; }
+            .title-center h1 { font-size: 12px; }
+            .clocks { font-size: 9.5px; }
+            .metric-card, .status-card { padding: 4px 8px; gap: 3px; }
+            .stat-value { font-size: 15px; }
+            .pot-h-bg { height: 10px; }
+            .gpu-card { padding: 5px 9px; gap: 3px; }
+            .gpu-id { font-size: 12.5px; }
+            .ai-card { padding: 4px 8px; min-height: 32px; }
+            .bb-jobs-panel { max-height: 96px; }
+            .sftp-disk-card, .transfers-card { padding: 4px 8px; gap: 3px; }
+            .sftp-pill, .disk-wrap { padding: 4px 8px; }
+        }
+
+        @media (max-width: 420px) {
+            .status-header { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 5px; padding: 5px 8px; }
+            .title-center { grid-column: 1 / -1; grid-row: 1; }
+            .net-zone.left { grid-column: 1; grid-row: 2; }
+            .net-zone.right { grid-column: 2; grid-row: 2; }
+            .stat-value { font-size: 16px; }
+            .stat-sub { font-size: 8.5px; }
+        }
+    </style>
+</head>
+<body>
+    <header class="status-header">
+        <div class="net-zone left">
+            <canvas id="net_canvas_down"></canvas>
+            <div class="net-meta">
+                <span class="net-tag down">↓ DOWNLOAD</span>
+                <span class="net-speed" id="net_down_val">0.0 Mbps</span>
+            </div>
+        </div>
+
+<div class="title-center">
+            <div class="title-row">
+                <h1>{{ app_name | upper }}</h1>
+                {% for n in ext_nav %}<a href="{{ n.href }}" class="gear-btn" style="text-decoration:none;" title="{{ t(n.title_key) }}">{{ n.icon }}</a>{% endfor %}
+                <button id="btn_wakelock" class="gear-btn" onclick="toggleWakeLock()" title="{{ t("ui.garder_l_ecran_allume") }}">☀️</button>
+                <button class="gear-btn" onclick="openSettings()" title="{{ t("ui.configurer_les_modules") }}">⚙️</button>
+                {% if langs | length > 1 %}<select id="lang_select" class="gear-btn lang-select" title="{{ t("ui.langue") }}" onchange="setLang(this.value)">{% for l in langs %}<option value="{{ l.code }}" {% if l.code == lang %}selected{% endif %} title="{{ l.name }}">{{ l.code | upper }}</option>{% endfor %}</select>{% endif %}
+            </div>
+            <div class="clocks">
+                {% for c in clocks %}<span class="clock" data-tz="{{ c.tz }}" data-label="{{ c.label }}">--:--:--</span>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="net-zone right">
+            <canvas id="net_canvas_up"></canvas>
+            <div class="net-meta">
+                <span class="net-tag up">UPLOAD ↑</span>
+                <span class="net-speed" id="net_up_val">0.0 Mbps</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <section class="top-grid">
+            <div class="card status-card">
+                <span class="stat-label">{{ t("ui.etat") }}</span>
+                <div id="status_badge" class="badge-idle">IDLE</div>
+            </div>
+
+            <div class="card metric-card">
+                <div class="metric-top">
+                    <div class="metric-label-wrap"><span class="stat-label">CPU</span></div>
+                    <span id="cpu_val" class="stat-value">0%</span>
+                </div>
+                <div class="pot-h-bg"><div id="cpu_fill" class="pot-h-fill cpu-fill" style="width: 0%"></div></div>
+            </div>
+
+            <div class="card metric-card">
+                <div class="metric-top">
+                    <div class="metric-label-wrap">
+                        <span class="stat-label">RAM</span>
+                        <span id="ram_gb" class="stat-sub">--/--G</span>
+                    </div>
+                    <span id="ram_val" class="stat-value">0%</span>
+                </div>
+                <div class="pot-h-bg"><div id="ram_fill" class="pot-h-fill ram-fill" style="width: 0%"></div></div>
+            </div>
+        </section>
+
+        <section id="gpu_list">
+            <div class="card" style="align-items:center; color: var(--muted); font-size: 12px;">
+                {{ t("ui.detection_des_gpu") }}
+            </div>
+        </section>
+
+        <!-- COMFYUI + LM STUDIO + BACKBURNER (EXTENSIBLE) + BLENDER -->
+        <section id="ai_grid" class="ai-grid multi-cols">
+            <div id="card_comfy" class="card ai-card">
+                <div class="ai-info">
+                    <div class="ai-title-row">
+                        <span class="ai-name">🎨 ComfyUI</span>
+                        <span id="comfy_pill" class="ai-pill off">{{ t("ui.hors_ligne") }}</span>
+                    </div>
+                    <div id="comfy_detail" class="ai-detail">{{ t("ui.serveur_inactif_port_8188") }}</div>
+                </div>
+                <div class="ai-actions">
+                    <button id="btn_comfy_stop" class="btn-mini danger" onclick="interruptComfy()" disabled title="{{ t("ui.interrompre_le_job_en_cours") }}">{{ t("ui.stop") }}</button>
+                    <button id="btn_comfy_free" class="btn-mini warn" onclick="freeComfyVram()" disabled title="{{ t("ui.decharger_les_modeles_vram") }}">🧹 VRAM</button>
+                </div>
+            </div>
+
+            <div id="card_lms" class="card ai-card">
+                <div class="ai-info">
+                    <div class="ai-title-row">
+                        <span class="ai-name">🧠 LM Studio</span>
+                        <span id="lms_pill" class="ai-pill off">{{ t("ui.hors_ligne") }}</span>
+                    </div>
+                    <div id="lms_detail" class="ai-detail">{{ t("ui.serveur_inactif_port_1234") }}</div>
+                </div>
+                <div class="ai-actions">
+                    <button id="btn_lms_eject" class="btn-mini purple" onclick="ejectLmsModel()" disabled title="{{ t("ui.ejecter_le_llm_de_la_vram") }}">{{ t("ui.ejecter") }}</button>
+                </div>
+            </div>
+
+            <div id="card_backburner" class="card ai-card" onclick="onBackburnerCardClick(event)" title="{{ t("ui.cliquer_pour_agrandir_reduire_backburner") }}">
+                <div class="bb-header-row">
+                    <div class="ai-info">
+                        <div class="ai-title-row">
+                            <span class="ai-name">🔥 Backburner</span>
+                            <span id="bb_pill" class="ai-pill off">{{ t("ui.hors_ligne") }}</span>
+                        </div>
+                        <div id="bb_detail" class="ai-detail">{{ t("ui.manager_inactif") }}</div>
+                    </div>
+                    <div class="ai-actions">
+                        <span id="bb_nodes" class="bb-nodes-badge" style="display:none">{{ t("ui.0_nuds") }}</span>
+                        <button id="btn_bb_inspect" class="btn-mini blue" onclick="openBackburnerInspector(event)" title="{{ t("ui.inspecter_les_rendus_et_nuds") }}">🔍</button>
+                        <button id="btn_bb_expand" class="btn-mini" onclick="toggleBackburnerExpand(event)" title="{{ t("ui.agrandir_reduire") }}">⤢</button>
+                    </div>
+                </div>
+
+                <div class="bb-expanded-body">
+                    <div id="bb_jobs_panel" class="bb-jobs-panel"></div>
+                    <div id="bb_servers_strip" class="bb-servers-strip"></div>
+                </div>
+            </div>
+
+            <div id="card_blender" class="card ai-card">
+                <div class="ai-info">
+                    <div class="ai-title-row">
+                        <span class="ai-name">🧊 Blender</span>
+                        <span id="bl_pill" class="ai-pill off">{{ t("ui.inactif") }}</span>
+                    </div>
+                    <div id="bl_detail" class="ai-detail">{{ t("ui.aucun_processus_actif") }}</div>
+                </div>
+                <div class="ai-actions">
+                    <button id="btn_bl_pause" class="btn-mini warn" onclick="toggleBlenderPause()" disabled title="{{ t("ui.mettre_en_pause_reprendre_blender") }}">{{ t("ui.pause") }}</button>
+                    <button id="btn_bl_stop" class="btn-mini danger" onclick="stopBlenderCli()" disabled title="{{ t("ui.arreter_un_rendu_cli_blender_b") }}">{{ t("ui.stop") }}</button>
+                </div>
+            </div>
+
+            <div id="card_resolve" class="card ai-card">
+                <div class="ai-info">
+                    <div class="ai-title-row">
+                        <span class="ai-name">🎬 Resolve</span>
+                        <span id="res_pill" class="ai-pill off">{{ t("ui.inactif") }}</span>
+                    </div>
+                    <div id="res_detail" class="ai-detail">{{ t("ui.aucun_processus_actif") }}</div>
+                </div>
+                <div class="ai-actions">
+                    <button id="btn_res_quit" class="btn-mini warn" onclick="saveQuitResolve()" disabled title="{{ t("ui.sauvegarder_le_projet_et_fermer_resolve") }}">{{ t("ui.sauver_quitter") }}</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="bottom_grid" class="bottom-grid two-cols">
+            <div class="card sftp-disk-card">
+                <div id="sftp_pill" class="sftp-pill">
+                    <div class="sftp-left">
+                        <span class="dot-wrap"><span class="dot-ping"></span><span class="dot-core"></span></span>
+                        <span id="sftp_text">{{ t("ui.sftp_en_attente") }}</span>
+                    </div>
+                    <span id="ban_badge" class="ban-badge" style="display:none">🛡️ <span id="ban_count">0</span></span>
+                </div>
+
+                <div id="disk_wrap" class="disk-wrap">
+                    <div class="disk-meta">
+                        <span>{{ t("ui.stockage") }}</span>
+                        <span id="disk_text">{{ t("ui.gb_libres") }}</span>
+                    </div>
+                    <div class="h-bar-bg"><div id="disk_fill" class="h-bar-fill disk-fill" style="width: 0%"></div></div>
+                </div>
+            </div>
+
+            <div id="transfers_card" class="card transfers-card">
+                <div class="metric-top" style="margin-bottom:1px">
+                    <span id="transfers_title" class="stat-label">{{ t("ui.dernier_transfert_dailies") }}</span>
+                    <div style="display:flex; align-items:center; gap:5px;">
+                        <button id="btn_run_idle" class="btn-mini purple" style="display:none; padding:2px 6px; font-size:9.5px;" onclick="runIdleNow()">{{ t("ui.file_nuit_0") }}</button>
+                        <span id="burst_badge" class="burst-badge">{{ t("ui.nouveau") }}</span>
+                    </div>
+                </div>
+                <div id="transfers_list" class="transfers-list">
+                    <div class="empty-transfers">{{ t("ui.aucun_transfert_recent") }}</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer" onclick="location.reload()" title="{{ t("ui.appuyer_pour_recharger_la_page") }}">
+        <span id="conn_dot" class="conn-dot"></span>
+        <span id="last_upd">{{ t("ui.maj") }} --:--:--</span>
+        <span>· ↻</span>
+    </footer>
+
+    <!-- MODULES PICKER MODAL -->
+    <div id="settings_modal" class="modal-backdrop" onclick="if(event.target===this) closeSettings()">
+        <div class="modal-box">
+            <div class="modal-head">
+                <span class="modal-title">{{ t("ui.modules_actifs") }}</span>
+                <button class="modal-close" onclick="closeSettings()">✕</button>
+            </div>
+            <div class="toggle-list">
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">🎨 ComfyUI</span>
+                        <span class="toggle-desc">{{ t("ui.file_d_attente_stop_free_vram") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_comfyui"><span class="slider"></span></span>
+                </label>
+
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">🧠 LM Studio</span>
+                        <span class="toggle-desc">{{ t("ui.modele_en_vram_bouton_ejecter") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_lmstudio"><span class="slider"></span></span>
+                </label>
+
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">🔥 Backburner (Flame)</span>
+                        <span class="toggle-desc">{{ t("ui.file_de_rendu_wiretap_nuds_actifs") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_backburner"><span class="slider"></span></span>
+                </label>
+
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">🧊 Blender</span>
+                        <span class="toggle-desc">{{ t("ui.rendu_progression_frames_pause_notifs") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_blender"><span class="slider"></span></span>
+                </label>
+
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">{{ t("ui.sftp_transferts") }}</span>
+                        <span class="toggle-desc">{{ t("ui.activite_sftp_dossier_recu_ffprobe") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_sftp"><span class="slider"></span></span>
+                </label>
+
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">🎬 DaVinci Resolve</span>
+                        <span class="toggle-desc">{{ t("ui.vram_gpu_projet_actif_deliver_sauver") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_resolve"><span class="slider"></span></span>
+                </label>
+
+                <label class="toggle-row">
+                    <div class="toggle-info">
+                        <span class="toggle-name">{{ t("ui.fail2ban_ssh") }}</span>
+                        <span class="toggle-desc">{{ t("ui.compteur_d_ip_bannies_linux") }}</span>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="opt_fail2ban"><span class="slider"></span></span>
+                </label>
+            </div>
+            <button class="btn-save" onclick="saveSettings()">{{ t("ui.enregistrer") }}</button>
+            {% if support_url %}<a id="support_link" class="support-link" href="{{ support_url }}" target="_blank" rel="noopener noreferrer">♥ {{ t("ui.soutenir_headroom") }}</a>{% endif %}
+        </div>
+    </div>
+
+    <!-- MODAL POCKET DAILIES & QC -->
+    <div id="dailies_modal" class="modal-backdrop" onclick="if(event.target===this) closeDailies()">
+        <div class="modal-box" style="max-width:440px;">
+            <div class="modal-head">
+                <span id="dailies_title" class="modal-title">{{ t("ui.pocket_dailies") }}</span>
+                <button class="modal-close" onclick="closeDailies()">✕</button>
+            </div>
+            <img id="dailies_img" class="dailies-preview-img" src="" alt="{{ t("ui.preview") }}" style="display:none">
+            <div id="dailies_tech" class="dailies-tech-box"></div>
+        </div>
+    </div>
+
+    <!-- MODAL NVIDIA INSPECTOR -->
+    <div id="gpu_modal" class="modal-backdrop" onclick="if(event.target===this) closeGpuInspector()">
+        <div class="modal-box" style="max-width:430px;">
+            <div class="modal-head">
+                <span id="nv_title" class="modal-title">{{ t("ui.gpu_inspector") }}</span>
+                <button class="modal-close" onclick="closeGpuInspector()">✕</button>
+            </div>
+            <div id="nv_throttle" class="nv-throttle" style="display:none;"></div>
+            <div id="nv_grid" class="nv-grid"></div>
+            <div class="nv-proc-title">{{ t("ui.processus_sur_ce_gpu") }}</div>
+            <div id="nv_procs" class="nv-proc-list"></div>
+        </div>
+    </div>
+
+    <!-- MODAL BACKBURNER INSPECTOR -->
+    <div id="bb_modal" class="modal-backdrop" onclick="if(event.target===this) closeBackburnerInspector()">
+        <div class="modal-box" style="max-width:470px;">
+            <div class="modal-head">
+                <span id="bb_modal_title" class="modal-title">{{ t("ui.backburner_inspector") }}</span>
+                <button class="modal-close" onclick="closeBackburnerInspector()">✕</button>
+            </div>
+            <div id="bb_modal_grid" class="nv-grid"></div>
+            <div class="nv-proc-title">{{ t("ui.rendus_en_cours_file_d_attente") }}</div>
+            <div id="bb_modal_jobs" class="nv-proc-list" style="max-height:220px;"></div>
+            <div class="nv-proc-title">{{ t("ui.nuds_de_rendu") }}</div>
+            <div id="bb_modal_servers" class="bb-servers-strip"></div>
+            <div id="bb_modal_recent_title" class="nv-proc-title" style="display:none;">{{ t("ui.recemment_termines") }}</div>
+            <div id="bb_modal_recent" class="nv-proc-list" style="max-height:130px; display:none;"></div>
+        </div>
+    </div>
+
+    <video id="wake_lock_video" src="/wake_lock.mp4" loop muted playsinline preload="auto"
+           style="position:fixed;width:1px;height:1px;opacity:0.001;pointer-events:none;bottom:0;right:0;"></video>
+    <div id="toast"></div>
+
+    <script>
+        // Page texts in the chosen language (lang/<code>.json). i18n("key") or i18n("key", {name: value})
+        const I18N = {{ i18n_js | tojson }};
+        function setLang(code) {
+            // Page language remembered by the browser (one year); the log follows HEADROOM_LANG from .env
+            document.cookie = "headroom_lang=" + encodeURIComponent(code) + ";path=/;max-age=31536000;SameSite=Lax";
+            location.reload();
+        }
+        function i18n(k, v) {
+            let s = Object.prototype.hasOwnProperty.call(I18N, k) ? I18N[k] : k;
+            if (v) { for (const n in v) s = s.split("{" + n + "}").join(String(v[n])); }
+            return s;
+        }
+        const MAX_POINTS = 60;
+        const TRANSFER_EXPAND_SEC = 20;
+        const graphs = {
+            netDown: { id: "net_canvas_down", data: new Array(MAX_POINTS).fill(0), color: "#ff3e4e", fillTop: "rgba(255,62,78,0.45)", isNet: true },
+            netUp:   { id: "net_canvas_up",   data: new Array(MAX_POINTS).fill(0), color: "#00d4ff", fillTop: "rgba(0,212,255,0.45)", isNet: true }
+        };
+        const gpuGraphs = {};
+        let renderedGpuCount = -1;
+        let currentLoadedLmsInstances = [];
+        let lastBurstState = null;
+        let redrawRaf = null;
+        let statsTimer = null;
+        let statsAbortCtrl = null;
+        let isFetchingStats = false;
+        let wakeLockSentinel = null;
+        let wakeLockWanted = false;
+        let inspectedGpuId = null;
+        let inspectedBackburner = false;
+        let latestGpus = [];
+        let latestBackburner = null;
+        let bbExpanded = localStorage.getItem("headroom_bb_expanded") === "1";
+        let currentModules = {{ initial_modules | tojson }};
+
+        const GPU_PALETTE = [
+            { color: "#00ff88", fill: "rgba(0,255,136,0.35)" },
+            { color: "#00d4ff", fill: "rgba(0,212,255,0.35)" },
+            { color: "#a855f7", fill: "rgba(168,85,247,0.35)" },
+            { color: "#ffb020", fill: "rgba(255,176,32,0.35)" }
+        ];
+
+        function showToast(msg) {
+            const t = document.getElementById("toast");
+            t.textContent = msg;
+            t.classList.add("show");
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement("div");
+            div.textContent = str == null ? "" : String(str);
+            return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
+
+        function formatSpeed(mbps) {
+            if (mbps >= 1000) return (mbps / 1000).toFixed(2) + " Gbps";
+            if (mbps >= 10) return mbps.toFixed(1) + " Mbps";
+            return mbps.toFixed(2) + " Mbps";
+        }
+
+        function formatMemMb(mb) {
+            if (mb == null) return "N/A";
+            if (mb >= 1024) return (mb / 1024).toFixed(1) + " Go";
+            return mb + " Mo";
+        }
+
+        async function acquireWakeLock(silent = false) {
+            let ok = false;
+            if ("wakeLock" in navigator && window.isSecureContext) {
+                try {
+                    wakeLockSentinel = await navigator.wakeLock.request("screen");
+                    wakeLockSentinel.addEventListener("release", () => {
+                        wakeLockSentinel = null;
+                        updateWakeLockBtn();
+                    });
+                    ok = true;
+                } catch (_) {
+                    wakeLockSentinel = null;
+                }
+            }
+
+            const vid = document.getElementById("wake_lock_video");
+            if (vid) {
+                try {
+                    vid.muted = true;
+                    await vid.play();
+                    if (!vid.paused) ok = true;
+                } catch (_) {}
+            }
+
+            if (!ok) wakeLockWanted = false;
+            updateWakeLockBtn();
+            if (!silent) {
+                showToast(ok ? i18n("ui.ecran_maintenu_allume") : i18n("ui.impossible_d_activer_le_maintien_ecran"));
+            }
+        }
+
+        async function toggleWakeLock() {
+            if (wakeLockWanted) {
+                wakeLockWanted = false;
+                if (wakeLockSentinel) {
+                    try { await wakeLockSentinel.release(); } catch (_) {}
+                    wakeLockSentinel = null;
+                }
+                const vid = document.getElementById("wake_lock_video");
+                if (vid) {
+                    try { vid.pause(); vid.currentTime = 0; } catch (_) {}
+                }
+                updateWakeLockBtn();
+                showToast(i18n("ui.veille_ecran_normale"));
+            } else {
+                wakeLockWanted = true;
+                await acquireWakeLock(false);
+            }
+        }
+
+        function updateWakeLockBtn() {
+            const btn = document.getElementById("btn_wakelock");
+            if (!btn) return;
+            const vid = document.getElementById("wake_lock_video");
+            const active = Boolean(wakeLockSentinel) || Boolean(vid && !vid.paused);
+            btn.classList.toggle("wake-active", active);
+        }
+
+        function applyModuleVisibility(mods) {
+            const aiGrid = document.getElementById("ai_grid");
+            const cardComfy = document.getElementById("card_comfy");
+            const cardLms = document.getElementById("card_lms");
+            const cardBb = document.getElementById("card_backburner");
+            const cardBl = document.getElementById("card_blender");
+            const cardRes = document.getElementById("card_resolve");
+            const bottomGrid = document.getElementById("bottom_grid");
+            const sftpPill = document.getElementById("sftp_pill");
+            const transfersCard = document.getElementById("transfers_card");
+
+            const activeCards = [mods.comfyui, mods.lmstudio, mods.backburner, mods.blender, mods.resolve].filter(Boolean).length;
+
+            cardComfy.style.display = mods.comfyui ? "flex" : "none";
+            cardLms.style.display = mods.lmstudio ? "flex" : "none";
+            cardBb.style.display = mods.backburner ? "flex" : "none";
+            cardBl.style.display = mods.blender ? "flex" : "none";
+            if (cardRes) cardRes.style.display = mods.resolve ? "flex" : "none";
+            aiGrid.style.display = activeCards > 0 ? "grid" : "none";
+            aiGrid.classList.toggle("multi-cols", activeCards > 1);
+
+            sftpPill.style.display = mods.sftp ? "flex" : "none";
+            transfersCard.style.display = mods.sftp ? "flex" : "none";
+            bottomGrid.classList.toggle("two-cols", Boolean(mods.sftp));
+
+            syncBackburnerExpandClass();
+            scheduleRedraw();
+        }
+
+        function syncBackburnerExpandClass() {
+            const cardBb = document.getElementById("card_backburner");
+            const btnExp = document.getElementById("btn_bb_expand");
+            if (!cardBb || !btnExp) return;
+            cardBb.classList.toggle("bb-expanded", bbExpanded);
+            btnExp.textContent = bbExpanded ? "⤡" : "⤢";
+            btnExp.title = bbExpanded ? i18n("ui.reduire_backburner") : i18n("ui.agrandir_backburner");
+        }
+
+        function toggleBackburnerExpand(e) {
+            if (e) e.stopPropagation();
+            bbExpanded = !bbExpanded;
+            localStorage.setItem("headroom_bb_expanded", bbExpanded ? "1" : "0");
+            syncBackburnerExpandClass();
+            scheduleRedraw();
+        }
+
+        function onBackburnerCardClick(e) {
+            if (e && e.target.closest("button")) return;
+            if (!bbExpanded) {
+                toggleBackburnerExpand(e);
+            }
+        }
+
+        function openBackburnerInspector(e) {
+            if (e) e.stopPropagation();
+            inspectedBackburner = true;
+            renderBackburnerInspector();
+            document.getElementById("bb_modal").classList.add("open");
+        }
+
+        function closeBackburnerInspector() {
+            inspectedBackburner = false;
+            document.getElementById("bb_modal").classList.remove("open");
+        }
+
+        function renderBbJobRowHtml(j, clickable = true) {
+            const bucket = j.bucket || "other";
+            const stateLabel = j.state ? j.state.toUpperCase() : bucket.toUpperCase();
+            const tags = [j.plugin, j.user ? `@${j.user}` : "", j.priority != null ? `P${j.priority}` : ""].filter(Boolean);
+            const hasPct = j.progress != null && j.progress >= 0;
+            const pct = hasPct ? Math.min(100, Math.max(0, j.progress)) : 0;
+
+            let tasksStr = "";
+            if (j.tasks_total != null && j.tasks_done != null) {
+                tasksStr = `${j.tasks_done}/${j.tasks_total} ${i18n("ui.taches")}`;
+            } else if (hasPct) {
+                tasksStr = `${pct}%`;
+            } else {
+                tasksStr = stateLabel;
+            }
+            if (hasPct && j.tasks_total != null) {
+                tasksStr += ` · ${pct}%`;
+            }
+
+            const elapsedStr = j.elapsed ? `⏱ ${j.elapsed}` : "";
+            const srvStr = j.server ? `🖥️ ${j.server}` : "";
+            const metaParts = [srvStr, elapsedStr].filter(Boolean);
+
+            let barClass = "fill-bb";
+            if (bucket === "active") barClass = hasPct ? "fill-bb-active" : "fill-bb-indet";
+            else if (bucket === "error") barClass = "fill-bb-err";
+
+            const barStyle = (bucket === "active" && !hasPct)
+                ? ""
+                : `width: ${bucket === "complete" ? 100 : pct}%`;
+
+            // A job failing over and over on a server (Backburner retries it forever) is flagged
+            const failLine = (j.failed_servers > 0 && bucket !== "complete")
+                ? `<div class="bb-job-sub" style="color:var(--amber);">⚠️ ${escapeHtml(i18n("ui.bb_echec_serveurs", { n: j.failed_servers }))}</div>` : "";
+            const subLine = j.error_msg
+                ? `<div class="bb-job-sub" style="color:var(--red);">⚠️ ${escapeHtml(j.error_msg)}</div>`
+                : (failLine || (j.description ? `<div class="bb-job-sub">${escapeHtml(j.description)}</div>` : ""));
+
+            return `
+                <div class="bb-job-row bucket-${escapeHtml(bucket)}" ${clickable ? 'onclick="openBackburnerInspector(event)"' : ""}>
+                    <div class="bb-job-top">
+                        <div class="bb-job-title">
+                            <span class="bb-job-name" title="${escapeHtml(j.name)}">${escapeHtml(j.name)}</span>
+                            ${tags.map(t => `<span class="bb-job-tag">${escapeHtml(t)}</span>`).join("")}
+                        </div>
+                        <div class="bb-job-meta">
+                            ${metaParts.map(m => `<span>${escapeHtml(m)}</span>`).join("")}
+                            <b>${escapeHtml(tasksStr)}</b>
+                        </div>
+                    </div>
+                    <div class="bb-job-progress-row">
+                        <div class="h-bar-bg"><div class="h-bar-fill ${barClass}" style="${barStyle}"></div></div>
+                    </div>
+                    ${subLine}
+                </div>
+            `;
+        }
+
+        function renderBbServersHtml(bb) {
+            const details = bb.server_details && bb.server_details.length
+                ? bb.server_details
+                : (bb.servers || []).map(s => ({ id: s, name: s, state: "online", job: "" }));
+            if (!details.length) {
+                return `<span class="stat-sub">${i18n("ui.aucun_nud_detecte")}</span>`;
+            }
+            return details.map(s => {
+                const st = (s.state || "").toLowerCase();
+                let dotCls = "";
+                if (st.includes("busy") || st.includes("active") || st.includes("work")) dotCls = "busy";
+                else if (st.includes("off") || st.includes("err") || st.includes("absent")) dotCls = "off";
+                const jobTxt = s.job ? ` · ${s.job}` : "";
+                return `<span class="bb-srv-chip" title="${escapeHtml(s.name)} (${escapeHtml(s.state || "ok")})"><span class="bb-srv-dot ${dotCls}"></span>${escapeHtml(s.name)}${escapeHtml(jobTxt)}</span>`;
+            }).join("");
+        }
+
+        function renderBackburnerCard(bb) {
+            latestBackburner = bb;
+            const cardBb = document.getElementById("card_backburner");
+            const bbPill = document.getElementById("bb_pill");
+            const bbDetail = document.getElementById("bb_detail");
+            const bbNodes = document.getElementById("bb_nodes");
+            const jobsPanel = document.getElementById("bb_jobs_panel");
+            const srvStrip = document.getElementById("bb_servers_strip");
+
+            const srvCount = (bb.servers || []).length;
+            bbNodes.style.display = bb.online && srvCount > 0 ? "inline-flex" : "none";
+            bbNodes.textContent = `${srvCount} ${i18n("ui.nud")}${srvCount > 1 ? "s" : ""}`;
+            bbNodes.title = (bb.servers || []).join(", ");
+
+            cardBb.classList.remove("bb-state-busy", "bb-state-err", "bb-state-off");
+            if (!bb.online) {
+                cardBb.classList.add("bb-state-off");
+                bbPill.textContent = i18n("ui.hors_ligne");
+                bbPill.className = "ai-pill off";
+                bbDetail.textContent = i18n("ui.manager_wiretap_inactif");
+            } else if (bb.error > 0) {
+                cardBb.classList.add("bb-state-err");
+                bbPill.textContent = i18n("ui.erreur");
+                bbPill.className = "ai-pill err";
+                bbDetail.innerHTML = `<b>${bb.error}</b> ${i18n("ui.erreur_2")} <b>${bb.active}</b> ${i18n("ui.actif")} <b>${bb.waiting}</b> ${i18n("ui.en_file")}`;
+            } else if (bb.active > 0 || bb.waiting > 0) {
+                cardBb.classList.add("bb-state-busy");
+                bbPill.textContent = i18n("ui.en_rendu");
+                bbPill.className = "ai-pill busy";
+                const jobTag = bb.active_job ? ` · ${escapeHtml(bb.active_job)}` : "";
+                bbDetail.innerHTML = `<b>${bb.active}</b> ${i18n("ui.actif")} <b>${bb.waiting}</b> ${i18n("ui.en_file")}${jobTag}`;
+            } else {
+                bbPill.textContent = i18n("ui.pret");
+                bbPill.className = "ai-pill ready";
+                bbDetail.textContent = i18n("ui.file_vide_en_attente");
+            }
+
+            const jobs = bb.jobs || [];
+            if (!bb.online) {
+                jobsPanel.innerHTML = `<div class="empty-transfers">${i18n("ui.manager_backburner_hors_ligne")}</div>`;
+            } else if (!jobs.length) {
+                jobsPanel.innerHTML = `<div class="empty-transfers">${i18n("ui.aucun_rendu_dans_la_file_jobs")}</div>`;
+            } else {
+                jobsPanel.innerHTML = jobs.slice(0, 6).map(j => renderBbJobRowHtml(j, true)).join("");
+            }
+            srvStrip.innerHTML = bb.online ? renderBbServersHtml(bb) : "";
+
+            if (inspectedBackburner) {
+                renderBackburnerInspector();
+            }
+        }
+
+        function renderBackburnerInspector() {
+            const bb = latestBackburner || { online: false, active: 0, waiting: 0, error: 0, suspended: 0, servers: [], jobs: [], recent_done: [] };
+            const srvCount = (bb.servers || []).length;
+            document.getElementById("bb_modal_title").textContent = bb.online ? i18n("ui.backburner_en_ligne") : i18n("ui.backburner_hors_ligne");
+            document.getElementById("bb_modal_grid").innerHTML = `
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.en_rendu")}</span><span class="nv-v" style="color:var(--green)">${bb.active || 0}</span></div>
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.en_file_pause")}</span><span class="nv-v">${bb.waiting || 0} / ${bb.suspended || 0}</span></div>
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.erreurs")}</span><span class="nv-v" style="color:${(bb.error || 0) > 0 ? "var(--red)" : "#fff"}">${bb.error || 0}</span></div>
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.nuds")}</span><span class="nv-v">${srvCount}</span></div>
+            `;
+
+            const jobsEl = document.getElementById("bb_modal_jobs");
+            const jobs = bb.jobs || [];
+            if (!bb.online) {
+                jobsEl.innerHTML = `<div class="empty-transfers">${i18n("ui.manager_wiretap_injoignable")}</div>`;
+            } else if (!jobs.length) {
+                jobsEl.innerHTML = `<div class="empty-transfers">${i18n("ui.aucun_job_actif_ou_en_attente")}</div>`;
+            } else {
+                jobsEl.innerHTML = jobs.map(j => renderBbJobRowHtml(j, false)).join("");
+            }
+
+            document.getElementById("bb_modal_servers").innerHTML = renderBbServersHtml(bb);
+
+            const recent = bb.recent_done || [];
+            const recentTitle = document.getElementById("bb_modal_recent_title");
+            const recentEl = document.getElementById("bb_modal_recent");
+            if (recent.length > 0) {
+                recentTitle.style.display = "block";
+                recentEl.style.display = "flex";
+                recentEl.innerHTML = recent.map(r => `
+                    <div class="nv-proc-row">
+                        <span class="nv-proc-name">${escapeHtml(r.name)}</span>
+                        <span class="nv-proc-meta">
+                            ${r.user ? `<span class="nv-type-tag">@${escapeHtml(r.user)}</span>` : ""}
+                            <span style="color:${r.bucket === "error" ? "var(--red)" : "var(--green)"}">${escapeHtml((r.state || "done").toUpperCase())}</span>
+                        </span>
+                    </div>
+                `).join("");
+            } else {
+                recentTitle.style.display = "none";
+                recentEl.style.display = "none";
+            }
+        }
+
+        function openSettings() {
+            document.getElementById("opt_comfyui").checked = Boolean(currentModules.comfyui);
+            document.getElementById("opt_lmstudio").checked = Boolean(currentModules.lmstudio);
+            document.getElementById("opt_backburner").checked = Boolean(currentModules.backburner);
+            document.getElementById("opt_blender").checked = Boolean(currentModules.blender);
+            document.getElementById("opt_resolve").checked = Boolean(currentModules.resolve);
+            document.getElementById("opt_sftp").checked = Boolean(currentModules.sftp);
+            document.getElementById("opt_fail2ban").checked = Boolean(currentModules.fail2ban);
+            document.getElementById("settings_modal").classList.add("open");
+        }
+
+        function closeSettings() {
+            document.getElementById("settings_modal").classList.remove("open");
+        }
+
+        function openDailies(idx) {
+            const t = (window._latestTransfers || [])[idx];
+            if (!t) return;
+            document.getElementById("dailies_title").textContent = t.name;
+            const img = document.getElementById("dailies_img");
+            if (t.thumb) { img.src = t.thumb; img.style.display = "block"; }
+            else { img.style.display = "none"; }
+
+            const tech = t.tech || {};
+            const lines = [
+                `<b>${i18n("ui.taille")}</b> ${escapeHtml(t.size)} · <b>${i18n("ui.heure")}</b> ${escapeHtml(t.time)}`,
+                t.media ? `<b>${i18n("ui.flux")}</b> ${escapeHtml(t.media)}` : "",
+                tech.color_space ? `<b>${i18n("ui.espace_couleur")}</b> ${escapeHtml(tech.color_space)}` : "",
+                tech.timecode ? `<b>${i18n("ui.timecode")}</b> ${escapeHtml(tech.timecode)}` : "",
+                t.qc_status === "FAIL" ? `<span style="color:var(--red)"><b>${i18n("ui.anomalies_qc")}</b> ${escapeHtml((t.qc_issues || []).join(" | "))}</span>` : ""
+            ].filter(Boolean);
+            document.getElementById("dailies_tech").innerHTML = lines.join("<br>");
+            document.getElementById("dailies_modal").classList.add("open");
+        }
+
+        function closeDailies() {
+            document.getElementById("dailies_modal").classList.remove("open");
+        }
+
+        function openGpuInspector(gpuId) {
+            inspectedGpuId = gpuId;
+            renderGpuInspector();
+            document.getElementById("gpu_modal").classList.add("open");
+        }
+
+        function closeGpuInspector() {
+            inspectedGpuId = null;
+            document.getElementById("gpu_modal").classList.remove("open");
+        }
+
+        // Large screen: the inspector details directly inside the GPU card (nothing on phones)
+        function renderGpuDetails(gpu) {
+            const el = document.getElementById(`gpu_det_${gpu.id}`);
+            if (!el || el.offsetParent === null) return;
+            const na = "–";
+            const pwr = gpu.power_w != null ? (gpu.power_limit_w != null ? `${gpu.power_w} / ${gpu.power_limit_w} W` : `${gpu.power_w} W`) : na;
+            const clk = (gpu.clock_gr != null && gpu.clock_mem != null) ? `${gpu.clock_gr} / ${gpu.clock_mem} MHz` : na;
+            const fan = gpu.fan != null ? `${gpu.fan}%` : na;
+            const mem = gpu.mem_util != null ? `${gpu.mem_util}%` : na;
+            const enc = (gpu.nvenc != null && gpu.nvdec != null) ? `${gpu.nvenc}% / ${gpu.nvdec}%` : na;
+            const pcie = (gpu.pcie_tx_mb != null && gpu.pcie_rx_mb != null) ? `${gpu.pcie_tx_mb} / ${gpu.pcie_rx_mb} MB/s` : na;
+            const tiles = [[i18n("ui.puissance"), pwr], [i18n("ui.horloge_core_mem"), clk], [i18n("ui.temp_ventilateur"), `${Math.round(gpu.temp)}°C / ${fan}`],
+                           [i18n("ui.charge_contr_vram"), `${Math.round(gpu.usage)}% / ${mem}`], ["NVENC / NVDEC", enc], ["PCIe TX / RX", pcie]];
+            const procs = (gpu.processes || []).slice(0, 6);
+            const total = gpu.vram_total || 1;
+            const procHtml = procs.length ? procs.map(p => {
+                const pc = p.vram_mb ? Math.min(100, p.vram_mb / total * 100) : 0;
+                return `<div class="gd-proc"><span class="gd-pname">${escapeHtml(p.name)}</span><span class="gd-ptype">${escapeHtml(p.type)}</span>
+                        <div class="gd-pbar"><div style="width:${pc.toFixed(1)}%"></div></div><span class="gd-pmem">${escapeHtml(formatMemMb(p.vram_mb))}</span></div>`;
+            }).join("") : `<div class="gd-none">${i18n("ui.aucun_processus_actif_sur_ce_gpu")}</div>`;
+            const html = `<div class="gd-tiles">${tiles.map(([k, v]) => `<div class="gd-tile"><span class="gd-k">${k}</span><span class="gd-v">${escapeHtml(v)}</span></div>`).join("")}</div>
+                          <div class="gd-procs">${procHtml}</div>`;
+            if (el._html !== html) { el._html = html; el.innerHTML = html; }
+        }
+
+        function renderGpuInspector() {
+            if (inspectedGpuId === null) return;
+            const gpu = latestGpus.find(g => g.id === inspectedGpuId);
+            if (!gpu) return;
+
+            const pstate = gpu.pstate ? ` · ${gpu.pstate}` : "";
+            document.getElementById("nv_title").textContent = `GPU ${gpu.id} · ${gpu.name}${pstate}`;
+
+            const throttleEl = document.getElementById("nv_throttle");
+            const thr = gpu.throttle || [];
+            if (thr.length > 0) {
+                throttleEl.textContent = `${i18n("ui.bridage_actif")} ${thr.join(" · ")}`;
+                throttleEl.style.display = "block";
+            } else {
+                throttleEl.style.display = "none";
+            }
+
+            const pwr = gpu.power_w != null
+                ? (gpu.power_limit_w != null ? `${gpu.power_w} / ${gpu.power_limit_w} W` : `${gpu.power_w} W`)
+                : "N/A";
+            const clk = (gpu.clock_gr != null && gpu.clock_mem != null)
+                ? `${gpu.clock_gr} / ${gpu.clock_mem} MHz`
+                : "N/A";
+            const fan = gpu.fan != null ? `${gpu.fan}%` : "N/A";
+            const memCtrl = gpu.mem_util != null ? `${gpu.mem_util}%` : "N/A";
+            const encDec = (gpu.nvenc != null && gpu.nvdec != null)
+                ? `${gpu.nvenc}% / ${gpu.nvdec}%`
+                : "N/A";
+            const pcie = (gpu.pcie_tx_mb != null && gpu.pcie_rx_mb != null)
+                ? `${gpu.pcie_tx_mb} / ${gpu.pcie_rx_mb} Mo/s`
+                : "N/A";
+
+            document.getElementById("nv_grid").innerHTML = `
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.charge_contr_vram")}</span><span class="nv-v">${Math.round(gpu.usage)}% / ${escapeHtml(memCtrl)}</span></div>
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.temp_ventilateur")}</span><span class="nv-v">${Math.round(gpu.temp)}°C / ${escapeHtml(fan)}</span></div>
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.puissance")}</span><span class="nv-v">${escapeHtml(pwr)}</span></div>
+                <div class="nv-tile"><span class="nv-k">${i18n("ui.horloge_core_mem")}</span><span class="nv-v">${escapeHtml(clk)}</span></div>
+                <div class="nv-tile"><span class="nv-k">NVENC / NVDEC</span><span class="nv-v">${escapeHtml(encDec)}</span></div>
+                <div class="nv-tile"><span class="nv-k">PCIe TX / RX</span><span class="nv-v">${escapeHtml(pcie)}</span></div>
+            `;
+
+            const procs = gpu.processes || [];
+            const procsEl = document.getElementById("nv_procs");
+            if (!procs.length) {
+                procsEl.innerHTML = `<div class="empty-transfers">${i18n("ui.aucun_processus_actif_sur_ce_gpu")}</div>`;
+            } else {
+                procsEl.innerHTML = procs.map(p => `
+                    <div class="nv-proc-row">
+                        <span class="nv-proc-name" title="PID ${p.pid}">${escapeHtml(p.name)} <span style="color:var(--muted); font-weight:500;">#${p.pid}</span></span>
+                        <span class="nv-proc-meta">
+                            <span class="nv-type-tag">${escapeHtml(p.type)}</span>
+                            <span>${escapeHtml(formatMemMb(p.vram_mb))}</span>
+                        </span>
+                    </div>
+                `).join("");
+            }
+        }
+
+        async function saveSettings() {
+            const payload = {
+                comfyui: document.getElementById("opt_comfyui").checked,
+                lmstudio: document.getElementById("opt_lmstudio").checked,
+                backburner: document.getElementById("opt_backburner").checked,
+                blender: document.getElementById("opt_blender").checked,
+                resolve: document.getElementById("opt_resolve").checked,
+                sftp: document.getElementById("opt_sftp").checked,
+                fail2ban: document.getElementById("opt_fail2ban").checked
+            };
+            try {
+                const res = await fetch("/api/config", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.ok && data.modules) {
+                    currentModules = data.modules;
+                    applyModuleVisibility(currentModules);
+                    closeSettings();
+                    showToast(data.message || i18n("ui.enregistre"));
+                    updateStats();
+                }
+            } catch (e) {
+                showToast(i18n("ui.erreur_sauvegarde"));
+            }
+        }
+
+        async function postAction(url, body = {}) {
+            try {
+                const res = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                showToast(data.message || (data.ok ? "OK" : i18n("ui.erreur")));
+                setTimeout(updateStats, 250);
+            } catch (e) {
+                showToast(i18n("ui.erreur_reseau"));
+            }
+        }
+
+        function interruptComfy() {
+            if (!confirm(i18n("ui.interrompre_la_generation_comfyui_en_cours"))) return;
+            postAction("/api/comfy/interrupt");
+        }
+
+        function freeComfyVram() {
+            postAction("/api/comfy/free");
+        }
+
+        function runIdleNow() {
+            postAction("/api/pipeline/run_idle_now");
+        }
+
+        function toggleBlenderPause() {
+            postAction("/api/blender/toggle_pause");
+        }
+
+        function stopBlenderCli() {
+            if (!confirm(i18n("ui.arreter_le_rendu_blender_cli_blender"))) return;
+            postAction("/api/blender/stop");
+        }
+
+        function saveQuitResolve() {
+            if (!confirm(i18n("ui.sauvegarder_le_projet_davinci_resolve_et"))) return;
+            postAction("/api/resolve/save_quit");
+        }
+
+        async function ejectLmsModel() {
+            if (!currentLoadedLmsInstances.length) return;
+            for (const inst of currentLoadedLmsInstances) {
+                await postAction("/api/lmstudio/unload", { instance_id: inst.instance_id });
+            }
+        }
+
+        function pushPoint(graph, value) {
+            graph.data.push(value);
+            if (graph.data.length > MAX_POINTS) graph.data.shift();
+            renderSparkline(graph);
+        }
+
+        function renderSparkline(graph) {
+            const canvas = document.getElementById(graph.id);
+            if (!canvas || !canvas.parentElement) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+
+            const dpr = window.devicePixelRatio || 1;
+            const targetW = Math.round(rect.width * dpr);
+            const targetH = Math.round(rect.height * dpr);
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+
+            const ctx = canvas.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const w = rect.width;
+            const h = rect.height;
+            const padY = 4;
+            const plotH = Math.max(h - padY * 2, 4);
+
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.strokeStyle = "rgba(255,255,255,0.05)";
+            ctx.lineWidth = 1;
+            [0.25, 0.5, 0.75].forEach(ratio => {
+                const y = Math.round(padY + plotH * ratio) + 0.5;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(w, y);
+                ctx.stroke();
+            });
+
+            const pts = graph.data.map((val, i) => {
+                const norm = graph.isNet
+                    ? Math.min((Math.log10(Math.max(val, 0) + 1) / 3) * 100, 100)
+                    : Math.min(Math.max(val, 0), 100);
+                return {
+                    x: (i / (MAX_POINTS - 1)) * w,
+                    y: padY + plotH - (norm / 100) * plotH
+                };
+            });
+
+            const grad = ctx.createLinearGradient(0, 0, 0, h);
+            grad.addColorStop(0, graph.fillTop);
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, h);
+            pts.forEach(p => ctx.lineTo(p.x, p.y));
+            ctx.lineTo(pts[pts.length - 1].x, h);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+            ctx.strokeStyle = graph.color;
+            ctx.lineWidth = 2;
+            ctx.lineJoin = "round";
+            ctx.lineCap = "round";
+            ctx.stroke();
+
+            const last = pts[pts.length - 1];
+            ctx.beginPath();
+            ctx.arc(last.x - 1.5, last.y, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+        }
+
+        function scheduleRedraw() {
+            if (redrawRaf || document.hidden) return;
+            redrawRaf = requestAnimationFrame(() => {
+                redrawRaf = null;
+                renderSparkline(graphs.netDown);
+                renderSparkline(graphs.netUp);
+                Object.values(gpuGraphs).forEach(renderSparkline);
+            });
+        }
+
+        function ensureGpuCards(gpus) {
+            if (renderedGpuCount === gpus.length) return;
+            renderedGpuCount = gpus.length;
+            const container = document.getElementById("gpu_list");
+
+            if (!gpus.length) {
+                container.innerHTML = `<div class="card" style="align-items:center; color: var(--muted); font-size: 12px;">${i18n("ui.aucun_gpu_nvidia_detecte")}</div>`;
+                return;
+            }
+
+            container.innerHTML = gpus.map((gpu, idx) => {
+                const c = idx % 4;
+                if (!gpuGraphs[gpu.id]) {
+                    gpuGraphs[gpu.id] = {
+                        id: `gpu_graph_${gpu.id}`,
+                        data: new Array(MAX_POINTS).fill(0),
+                        color: GPU_PALETTE[c].color,
+                        fillTop: GPU_PALETTE[c].fill,
+                        isNet: false
+                    };
+                }
+                return `
+                <div class="card gpu-card accent-${c}" onclick="openGpuInspector(${gpu.id})" title="${i18n("ui.cliquer_inspecter_gpu")} ${gpu.id}">
+                    <div class="gpu-top">
+                        <div class="gpu-title">
+                            <span class="gpu-id">GPU ${gpu.id}</span>
+                            <span class="gpu-model">${escapeHtml(gpu.name || "")}</span>
+                        </div>
+                        <div class="gpu-flags">
+                            <span id="gpu_flag_enc_${gpu.id}" class="gpu-flag" style="display:none"></span>
+                            <span id="gpu_flag_thr_${gpu.id}" class="gpu-flag warn" style="display:none">⚡</span>
+                            <span id="temp_val_${gpu.id}" class="gpu-temp temp-ok">--°C</span>
+                        </div>
+                    </div>
+                    <div class="gpu-graph-row">
+                        <span class="row-lbl">${i18n("ui.load")}</span>
+                        <div class="sparkline-wrap"><canvas id="gpu_graph_${gpu.id}"></canvas></div>
+                        <span id="load_val_${gpu.id}" class="row-val">--%</span>
+                    </div>
+                    <div class="vram-row">
+                        <span class="row-lbl">VRAM</span>
+                        <div class="h-bar-bg"><div id="vram_fill_${gpu.id}" class="h-bar-fill fill-${c}" style="width:0%"></div></div>
+                        <span id="vram_val_${gpu.id}" class="vram-val">-- / -- G</span>
+                    </div>
+                    <div id="gpu_det_${gpu.id}" class="gpu-details"></div>
+                </div>`;
+            }).join("");
+        }
+
+        function updateClocks() {
+            const now = new Date();
+            // Clocks set by HEADROOM_CLOCKS in .env (no setting: local time); date in the page's language
+            const loc = document.documentElement.lang || undefined;
+            const dateStr = now.toLocaleDateString(loc, { day: "2-digit", month: "short" });
+            document.querySelectorAll(".clocks .clock").forEach((el, i) => {
+                let tm = "--:--:--";
+                try { tm = now.toLocaleTimeString(loc, { timeZone: el.dataset.tz || undefined, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }); } catch (e) {}
+                const lbl = el.dataset.label ? escapeHtml(el.dataset.label) + " " : "";
+                el.innerHTML = `${i === 0 ? dateStr + " · " : ""}${lbl}<b>${tm}</b>`;
+            });
+        }
+
+        // Width of a gauge bar. Invisible change (< 0.5 point): nothing is redrawn;
+        // change of 5 points or more: the bar slides; in between: it updates without animation.
+        function setFill(el, pct) {
+            if (!el) return;
+            const v = Math.max(0, Math.min(100, Number(pct) || 0));
+            const prev = el._fillPct;
+            if (prev !== undefined && Math.abs(v - prev) < 0.5) return;
+            el.classList.toggle("fill-smooth", prev === undefined || Math.abs(v - prev) >= 5);
+            el._fillPct = v;
+            el.style.width = v.toFixed(1) + "%";
+        }
+
+        function scheduleNextStats(delayMs = 500) {
+            clearTimeout(statsTimer);
+            if (document.hidden) return;
+            statsTimer = setTimeout(updateStats, delayMs);
+        }
+
+        async function updateStats() {
+            if (isFetchingStats || document.hidden) return;
+            isFetchingStats = true;
+            if (statsAbortCtrl) {
+                try { statsAbortCtrl.abort(); } catch (_) {}
+            }
+            statsAbortCtrl = new AbortController();
+            const timeoutId = setTimeout(() => {
+                if (statsAbortCtrl) statsAbortCtrl.abort();
+            }, 4000);
+
+            const connDot = document.getElementById("conn_dot");
+            try {
+                const res = await fetch("/api/stats", {
+                    cache: "no-store",
+                    signal: statsAbortCtrl.signal
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                connDot.classList.remove("offline");
+
+                if (data.modules && JSON.stringify(data.modules) !== JSON.stringify(currentModules)) {
+                    currentModules = data.modules;
+                    applyModuleVisibility(currentModules);
+                }
+
+                // CPU & RAM
+                document.getElementById("cpu_val").textContent = Math.round(data.cpu_usage) + "%";
+                setFill(document.getElementById("cpu_fill"), data.cpu_usage);
+                document.getElementById("ram_val").textContent = Math.round(data.ram_percent) + "%";
+                setFill(document.getElementById("ram_fill"), data.ram_percent);
+                document.getElementById("ram_gb").textContent = `${data.ram_used_gb}/${data.ram_total_gb}G`;
+
+                // Status Badge (IDLE / WORK)
+                const sb = document.getElementById("status_badge");
+                sb.textContent = data.status;
+                sb.className = data.status === "WORK" ? "badge-work" : "badge-idle";
+
+                // Network
+                document.getElementById("net_down_val").textContent = formatSpeed(data.net_down);
+                document.getElementById("net_up_val").textContent = formatSpeed(data.net_up);
+                pushPoint(graphs.netDown, data.net_down);
+                pushPoint(graphs.netUp, data.net_up);
+
+                // GPUs
+                latestGpus = data.gpus || [];
+                ensureGpuCards(latestGpus);
+                latestGpus.forEach(gpu => {
+                    const loadEl = document.getElementById(`load_val_${gpu.id}`);
+                    const tempEl = document.getElementById(`temp_val_${gpu.id}`);
+                    const vramFill = document.getElementById(`vram_fill_${gpu.id}`);
+                    const vramVal = document.getElementById(`vram_val_${gpu.id}`);
+                    const encFlag = document.getElementById(`gpu_flag_enc_${gpu.id}`);
+                    const thrFlag = document.getElementById(`gpu_flag_thr_${gpu.id}`);
+
+                    if (loadEl) loadEl.textContent = Math.round(gpu.usage) + "%";
+                    if (tempEl) {
+                        const pStr = gpu.pstate ? `${gpu.pstate} · ` : "";
+                        const wattStr = gpu.power_w != null ? ` · ${gpu.power_w}W` : "";
+                        tempEl.textContent = `${pStr}${Math.round(gpu.temp)}°C${wattStr}`;
+                        tempEl.className = "gpu-temp " + (gpu.temp >= 80 ? "temp-hot" : gpu.temp >= 65 ? "temp-warm" : "temp-ok");
+                    }
+                    if (encFlag) {
+                        if (gpu.nvenc != null && gpu.nvenc > 0) {
+                            encFlag.textContent = `ENC ${gpu.nvenc}%`;
+                            encFlag.style.display = "inline-flex";
+                        } else {
+                            encFlag.style.display = "none";
+                        }
+                    }
+                    if (thrFlag) {
+                        thrFlag.style.display = (gpu.throttle && gpu.throttle.length > 0) ? "inline-flex" : "none";
+                    }
+                    renderGpuDetails(gpu);
+
+                    const total = gpu.vram_total || 24576;
+                    const pct = Math.min((gpu.vram / total) * 100, 100);
+                    setFill(vramFill, pct);
+                    if (vramVal) vramVal.textContent = `${(gpu.vram / 1024).toFixed(1)} / ${Math.round(total / 1024)} G`;
+
+                    if (gpuGraphs[gpu.id]) pushPoint(gpuGraphs[gpu.id], gpu.usage);
+                });
+                if (inspectedGpuId !== null) renderGpuInspector();
+
+                // ComfyUI
+                if (currentModules.comfyui) {
+                    const comfy = data.comfyui || { online: false, running: 0, pending: 0, vram_loaded: false };
+                    const comfyPill = document.getElementById("comfy_pill");
+                    const comfyDetail = document.getElementById("comfy_detail");
+                    const btnStop = document.getElementById("btn_comfy_stop");
+                    const btnFree = document.getElementById("btn_comfy_free");
+
+                    if (!comfy.online) {
+                        comfyPill.textContent = i18n("ui.hors_ligne");
+                        comfyPill.className = "ai-pill off";
+                        comfyDetail.textContent = i18n("ui.serveur_inactif");
+                        btnStop.disabled = true;
+                        btnFree.disabled = true;
+                    } else if (comfy.running > 0 || comfy.pending > 0) {
+                        comfyPill.textContent = i18n("ui.en_cours");
+                        comfyPill.className = "ai-pill busy";
+                        comfyDetail.innerHTML = `<b>${comfy.running}</b> ${i18n("ui.actif")} <b>${comfy.pending}</b> ${i18n("ui.en_file")}`;
+                        btnStop.disabled = comfy.running === 0;
+                        btnFree.disabled = false;
+                    } else {
+                        comfyPill.textContent = i18n("ui.pret");
+                        comfyPill.className = "ai-pill ready";
+                        comfyDetail.textContent = comfy.vram_loaded ? i18n("ui.file_vide_modele_en_vram") : i18n("ui.file_vide_vram_liberee");
+                        btnStop.disabled = true;
+                        btnFree.disabled = !comfy.vram_loaded;
+                    }
+                }
+
+                // LM Studio
+                if (currentModules.lmstudio) {
+                    const lms = data.lmstudio || { online: false, loaded_models: [] };
+                    const lmsPill = document.getElementById("lms_pill");
+                    const lmsDetail = document.getElementById("lms_detail");
+                    const btnEject = document.getElementById("btn_lms_eject");
+                    currentLoadedLmsInstances = lms.loaded_models || [];
+
+                    if (!lms.online) {
+                        lmsPill.textContent = i18n("ui.hors_ligne");
+                        lmsPill.className = "ai-pill off";
+                        lmsDetail.textContent = i18n("ui.serveur_inactif");
+                        btnEject.disabled = true;
+                    } else if (currentLoadedLmsInstances.length > 0) {
+                        const m = currentLoadedLmsInstances[0];
+                        const extra = currentLoadedLmsInstances.length > 1 ? ` (+${currentLoadedLmsInstances.length - 1})` : "";
+                        const ctxStr = m.ctx ? `${Math.round(m.ctx / 1024)}k` : "";
+                        const tags = [m.params, m.quant, ctxStr].filter(Boolean).join(" · ");
+                        lmsPill.textContent = i18n("ui.vram_chargee");
+                        lmsPill.className = "ai-pill loaded";
+                        const viaTag = lms.via === "secours" ? (' <span style="color:#f0a020;">' + i18n("ui.secours_local") + '</span>')
+                            : (lms.via === "distant" ? (' <span style="color:#4fc3f7;">' + i18n("ui.distant") + '</span>') : "");
+                        lmsDetail.innerHTML = `<b>${escapeHtml(m.name)}${extra}</b>${tags ? " · " + escapeHtml(tags) : ""}${viaTag}`;
+                        btnEject.disabled = !m.can_unload;
+                    } else {
+                        lmsPill.textContent = i18n("ui.veille");
+                        lmsPill.className = "ai-pill ready";
+                        lmsDetail.textContent = i18n("ui.aucun_modele_en_vram");
+                        btnEject.disabled = true;
+                    }
+                }
+
+                // Backburner
+                if (currentModules.backburner) {
+                    renderBackburnerCard(data.backburner || { online: false, active: 0, waiting: 0, error: 0, servers: [], jobs: [], recent_done: [] });
+                }
+
+                // Blender
+                if (currentModules.blender) {
+                    const bl = data.blender || { online: false, rendering: false, paused: false, cli_render: false, procs: 0 };
+                    const blPill = document.getElementById("bl_pill");
+                    const blDetail = document.getElementById("bl_detail");
+                    const btnBlPause = document.getElementById("btn_bl_pause");
+                    const btnBlStop = document.getElementById("btn_bl_stop");
+
+                    if (!bl.online) {
+                        blPill.textContent = i18n("ui.inactif");
+                        blPill.className = "ai-pill off";
+                        blDetail.textContent = i18n("ui.aucun_processus_actif");
+                        btnBlPause.textContent = i18n("ui.pause");
+                        btnBlPause.className = "btn-mini warn";
+                        btnBlPause.disabled = true;
+                        btnBlStop.disabled = true;
+                    } else {
+                        btnBlPause.disabled = false;
+                        btnBlStop.disabled = !bl.cli_render;
+                        if (bl.paused) {
+                            btnBlPause.textContent = i18n("ui.reprendre");
+                            btnBlPause.className = "btn-mini ok";
+                            blPill.textContent = i18n("ui.en_pause");
+                            blPill.className = "ai-pill paused";
+                        } else {
+                            btnBlPause.textContent = i18n("ui.pause");
+                            btnBlPause.className = "btn-mini warn";
+                            if (bl.rendering) {
+                                blPill.textContent = i18n("ui.en_rendu");
+                                blPill.className = "ai-pill busy";
+                            } else {
+                                blPill.textContent = i18n("ui.ouvert");
+                                blPill.className = "ai-pill ready";
+                            }
+                        }
+
+                        const sceneName = bl.blend ? `<b>${escapeHtml(bl.blend)}</b>` : `${bl.procs} session${bl.procs > 1 ? "s" : ""}`;
+                        if (bl.addon_active && bl.rendering && bl.frame != null) {
+                            const rangeTxt = (bl.frame_start != null && bl.frame_end != null) ? `${bl.frame}/${bl.frame_end}` : `${bl.frame}`;
+                            const etaTxt = bl.eta_str ? ` · ETA <b>${escapeHtml(bl.eta_str)}</b>` : "";
+                            blDetail.innerHTML = `${sceneName} · F <b>${escapeHtml(rangeTxt)}</b> (${bl.percent}%)${etaTxt}`;
+                        } else if (bl.rendering) {
+                            blDetail.innerHTML = `${sceneName} ${i18n("ui.rendu_cli_en_cours")}`;
+                        } else {
+                            blDetail.innerHTML = `${sceneName} ${i18n("ui.pret_2")}`;
+                        }
+                    }
+                }
+
+                // DaVinci Resolve
+                if (currentModules.resolve) {
+                    const rv = data.resolve || { online: false, rendering: false, vram_mb: 0 };
+                    const resPill = document.getElementById("res_pill");
+                    const resDetail = document.getElementById("res_detail");
+                    const btnResQuit = document.getElementById("btn_res_quit");
+                    if (!rv.online) {
+                        resPill.textContent = i18n("ui.inactif");
+                        resPill.className = "ai-pill off";
+                        resDetail.textContent = i18n("ui.aucun_processus_actif");
+                        btnResQuit.disabled = true;
+                    } else {
+                        btnResQuit.disabled = Boolean(rv.rendering);
+                        const vramStr = rv.vram_mb ? formatMemMb(rv.vram_mb) : "";
+                        const gpuTag = (rv.vram_gpus && rv.vram_gpus.length)
+                            ? rv.vram_gpus.map(g => `${g.name.replace("Quadro ", "").replace("RTX ", "")}: ${formatMemMb(g.vram_mb)}`).join(" · ")
+                            : vramStr;
+                        if (rv.rendering) {
+                            resPill.textContent = i18n("ui.export_deliver");
+                            resPill.className = "ai-pill busy";
+                            const etaTxt = rv.eta_str ? ` · ETA <b>${escapeHtml(rv.eta_str)}</b>` : "";
+                            resDetail.innerHTML = `<b>${escapeHtml(rv.project || "Resolve")}</b> · ${rv.percent || 0}%${etaTxt}`;
+                        } else if (rv.api_connected) {
+                            resPill.textContent = i18n("ui.ouvert");
+                            resPill.className = "ai-pill ready";
+                            const pName = rv.project ? `<b>${escapeHtml(rv.project)}</b>` : i18n("ui.projet");
+                            const pg = rv.page ? ` (${escapeHtml(rv.page)})` : "";
+                            resDetail.innerHTML = `${pName}${pg}${gpuTag ? " · " + escapeHtml(gpuTag) : ""}`;
+                        } else {
+                            resPill.textContent = i18n("ui.ouvert");
+                            resPill.className = "ai-pill ready";
+                            resDetail.textContent = gpuTag ? `VRAM : ${gpuTag} ${i18n("ui.api_locale_off")}` : i18n("ui.en_cours_d_execution");
+                        }
+                    }
+                }
+
+                // Pipeline idle queue button
+                const idleCount = (data.pipeline && data.pipeline.idle_queue_count) || 0;
+                const btnIdle = document.getElementById("btn_run_idle");
+                if (idleCount > 0) {
+                    btnIdle.textContent = `${i18n("ui.file_nuit")}${idleCount}) ▶`;
+                    btnIdle.style.display = "inline-flex";
+                } else {
+                    btnIdle.style.display = "none";
+                }
+
+                // SFTP & Fail2Ban & Pocket Dailies
+                if (currentModules.sftp) {
+                    const sftpPill = document.getElementById("sftp_pill");
+                    const sftpText = document.getElementById("sftp_text");
+                    if (data.sftp_status) {
+                        sftpPill.classList.add("active");
+                        sftpText.textContent = i18n("ui.client_sftp_actif");
+                    } else {
+                        sftpPill.classList.remove("active");
+                        sftpText.textContent = i18n("ui.sftp_en_veille");
+                    }
+                    const banBadge = document.getElementById("ban_badge");
+                    document.getElementById("ban_count").textContent = data.ban_count;
+                    banBadge.style.display = (currentModules.fail2ban && data.ban_count > 0) ? "inline-flex" : "none";
+
+                    const transfers = data.recent_transfers || [];
+                    const serverNow = data.server_now || (Date.now() / 1000);
+                    const latestAge = transfers.length > 0 && transfers[0].ts ? (serverNow - transfers[0].ts) : 999;
+                    const isBurst = transfers.length > 0 && latestAge >= -2 && latestAge < TRANSFER_EXPAND_SEC;
+
+                    const transfersCard = document.getElementById("transfers_card");
+                    const transfersTitle = document.getElementById("transfers_title");
+                    const burstBadge = document.getElementById("burst_badge");
+                    const transfersEl = document.getElementById("transfers_list");
+
+                    if (isBurst) {
+                        const remaining = Math.max(1, Math.ceil(TRANSFER_EXPAND_SEC - Math.max(0, latestAge)));
+                        transfersCard.classList.add("burst");
+                        transfersTitle.textContent = i18n("ui.nouveaux_transferts_dailies");
+                        burstBadge.textContent = `${i18n("ui.nouveau")} · ${remaining}s`;
+                        burstBadge.style.display = "inline-flex";
+                    } else {
+                        transfersCard.classList.remove("burst");
+                        transfersTitle.textContent = i18n("ui.dernier_transfert_dailies");
+                        burstBadge.style.display = "none";
+                    }
+
+                    const visibleTransfers = isBurst ? transfers.slice(0, 3) : transfers.slice(0, 1);
+                    window._latestTransfers = visibleTransfers;
+
+                    if (visibleTransfers.length === 0) {
+                        transfersEl.innerHTML = `<div class="empty-transfers">${i18n("ui.aucun_transfert_recent")}</div>`;
+                    } else {
+                        transfersEl.innerHTML = visibleTransfers.map((t, idx) => {
+                            const qcHtml = t.qc_status === "PASS"
+                                ? `<span class="qc-badge qc-pass">QC OK</span>`
+                                : (t.qc_status === "FAIL" ? `<span class="qc-badge qc-fail">QC FAIL</span>` : "");
+                            const thumbHtml = t.thumb
+                                ? `<img class="transfer-thumb" src="${escapeHtml(t.thumb)}" alt="thumb">`
+                                : "";
+                            return `
+                                <div class="transfer-item ${t.is_render ? "render" : ""}" onclick="openDailies(${idx})" style="cursor:pointer;" title="${escapeHtml(t.name)}">
+                                    ${thumbHtml}
+                                    <div class="transfer-main">
+                                        <span class="transfer-name">${t.is_render ? "🚀 " : ""}${escapeHtml(t.name)}${qcHtml}</span>
+                                        ${t.media ? `<span class="transfer-media">${escapeHtml(t.media)}</span>` : ""}
+                                    </div>
+                                    <span class="transfer-meta">${escapeHtml(t.size)} · ${escapeHtml(t.time)}</span>
+                                </div>`;
+                        }).join("");
+                    }
+
+                    if (lastBurstState !== isBurst) {
+                        lastBurstState = isBurst;
+                        scheduleRedraw();
+                    }
+                }
+
+                // Storage
+                const diskWrap = document.getElementById("disk_wrap");
+                document.getElementById("disk_text").textContent = `${data.disk_percent}% (${data.disk_free} ${i18n("ui.libres")})`;
+                setFill(document.getElementById("disk_fill"), data.disk_percent);
+                diskWrap.classList.toggle("alert", data.disk_percent >= 85);
+
+                document.getElementById("last_upd").textContent = `${i18n("ui.maj")} ${data.last_update}`;
+            } catch (err) {
+                if (err && err.name === "AbortError") {
+                    if (!document.hidden) connDot.classList.add("offline");
+                } else {
+                    connDot.classList.add("offline");
+                    console.error(i18n("ui.update_error"), err);
+                }
+            } finally {
+                clearTimeout(timeoutId);
+                statsAbortCtrl = null;
+                isFetchingStats = false;
+                scheduleNextStats(500);
+            }
+        }
+
+        function suspendDashboard() {
+            clearTimeout(statsTimer);
+            if (statsAbortCtrl) {
+                try { statsAbortCtrl.abort(); } catch (_) {}
+                statsAbortCtrl = null;
+            }
+            isFetchingStats = false;
+            if (redrawRaf) {
+                cancelAnimationFrame(redrawRaf);
+                redrawRaf = null;
+            }
+        }
+
+        function resumeDashboard() {
+            if (document.hidden) return;
+            updateClocks();
+            scheduleRedraw();
+            isFetchingStats = false;
+            updateStats();
+            if (wakeLockWanted) {
+                const vid = document.getElementById("wake_lock_video");
+                const vidPaused = !vid || vid.paused;
+                if (!wakeLockSentinel || vidPaused) {
+                    acquireWakeLock(true);
+                }
+            }
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) suspendDashboard();
+            else resumeDashboard();
+        });
+        window.addEventListener("pageshow", resumeDashboard);
+        window.addEventListener("focus", resumeDashboard);
+        window.addEventListener("online", resumeDashboard);
+
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+                closeSettings();
+                closeDailies();
+                closeGpuInspector();
+                closeBackburnerInspector();
+                if (window.extOnEscape) window.extOnEscape();  // windows added by an extension
+            }
+        });
+
+        window.addEventListener("load", () => {
+            applyModuleVisibility(currentModules);
+            updateClocks();
+            updateStats();
+            setInterval(updateClocks, 1000);
+            if ("ResizeObserver" in window) {
+                const ro = new ResizeObserver(() => scheduleRedraw());
+                ro.observe(document.getElementById("gpu_list"));
+            }
+        });
+        window.addEventListener("resize", scheduleRedraw);
+    </script>
+    {{ ext_html | safe }}
+</body>
+</html>

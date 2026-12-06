@@ -1,0 +1,47 @@
+{
+  "thumbnails_dir": "thumbnails",
+  "seq_settle_sec": 3.0,
+  "lut_path": "",
+  "qc_rules": {
+    "enabled": true,
+    "allowed_codecs": ["prores", "dnxhd", "exr", "dpx", "png", "h264", "hevc"],
+    "expected_width": 0,
+    "expected_height": 0,
+    "expected_fps": 0.0,
+    "min_bytes": 1024
+  },
+  "idle_queue": {
+    "idle_delay_sec": 20,
+    "interrupt_comfy_on_backburner": true
+  },
+  "auto_dailies": {
+    "enabled": true,
+    "output_dir": "dailies_out",
+    "watermark": "WIP - CONFIDENTIAL",
+    "max_width": 1280
+  },
+  "hotfolders": [
+    {
+      "name": "upscale",
+      "enabled": false,
+      "in_dir": "hotfolders/upscale/in",
+      "out_dir": "hotfolders/upscale/out",
+      "workflow_json": "workflows/upscale_api.json",
+      "image_node_id": "",
+      "auto_eject_lmstudio": true,
+      "wait_for_idle": false,
+      "timeout_sec": 600
+    },
+    {
+      "name": "night_batch",
+      "enabled": false,
+      "in_dir": "hotfolders/night_batch/in",
+      "out_dir": "hotfolders/night_batch/out",
+      "workflow_json": "workflows/batch_api.json",
+      "image_node_id": "",
+      "auto_eject_lmstudio": true,
+      "wait_for_idle": true,
+      "timeout_sec": 1200
+    }
+  ]
+}
