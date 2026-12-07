@@ -45,7 +45,7 @@ interface (FR / EN selector), header clocks for several time zones.
 ## Installation
 
 ```bash
-git clone <this repository> headroom
+git clone https://github.com/loic-bouineau/headroom.git
 cd headroom
 python3 -m pip install -r requirements.txt
 cp .env.example .env
@@ -136,7 +136,9 @@ Headroom is the public part of a larger private AI pipeline for finishing, runni
 - **VFX Conform**: from the edit to the plates, QC, clean plates and mattes, and back to the timeline in Resolve
   and Flame.
 
-They are available as on-site installation for studios.
+Demo (2 min): https://youtu.be/FJAe6dbYWOo
+
+They are available as on-site installation for studios, agencies and production companies.
 Contact: **loic.bouineau.vfx@gmail.com**
 
 ## About
